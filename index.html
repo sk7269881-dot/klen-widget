@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Виджет Discord - Там, где клён шумит</title>
+    <style>
+        /* Здесь тот же красивый стиль "кленового" виджета, что и в первом ответе */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #1e2a2a; display: flex; justify-content: center; align-items: center; min-height: 100vh; font-family: 'Segoe UI', system-ui; padding: 24px; }
+        .widget-container { max-width: 480px; width: 100%; border-radius: 36px; background: rgba(22,28,25,0.75); backdrop-filter: blur(3px); box-shadow: 0 25px 45px -12px rgba(0,0,0,0.5); }
+        .maple-widget { background: #1f2c24; border-radius: 32px; overflow: hidden; }
+        .widget-header { background: #2a3a2f; padding: 20px 24px; border-bottom: 1px solid #d4b87a30; }
+        .header-title { display: flex; align-items: center; gap: 12px; }
+        .header-title h2 { font-size: 1.65rem; font-weight: 700; background: linear-gradient(135deg, #f9e7b3, #e0b358); background-clip: text; -webkit-background-clip: text; color: transparent; }
+        .maple-icon { font-size: 2rem; }
+        .online-section, .voice-section { padding: 20px 24px; border-bottom: 1px solid #2f3e2e; }
+        .section-header { display: flex; justify-content: space-between; margin-bottom: 18px; }
+        .section-header h3 { color: #efe2bc; }
+        .online-count { background: #354f32; padding: 4px 10px; border-radius: 60px; font-size: 0.75rem; color: #ffe8b6; }
+        .members-list, .participants { display: flex; flex-wrap: wrap; gap: 8px; }
+        .member-chip, .voice-user { background: #2c3d2a; border-radius: 100px; padding: 6px 14px; font-size: 0.85rem; color: #f7efd0; }
+        .voice-channel { background: #1e2a1c; border-radius: 22px; padding: 10px 16px; margin-bottom: 12px; border-left: 4px solid #dbb45c; }
+        .channel-name { font-weight: 600; color: #ffefc0; margin-bottom: 8px; }
+        .invite-section { padding: 18px 24px 24px; background: #1a2419; }
+        .invite-link-box { display: flex; background: #0f1710; border-radius: 48px; border: 1px solid #b6914b; }
+        .invite-link-box input { flex: 1; background: transparent; border: none; color: #f3e7c9; padding: 12px 20px; outline: none; }
+        .copy-btn { background: #daa64b; border: none; border-radius: 40px; padding: 8px 18px; cursor: pointer; font-weight: bold; }
+        .error-message { color: #ffb4a2; background: #4a1e1e; padding: 15px; border-radius: 20px; margin: 15px; text-align: center; }
+    </style>
+</head>
+<body>
+<div class="widget-container">
+    <div class="maple-widget">
+        <div class="widget-header">
+            <div class="header-title">
+                <div class="maple-icon">🍁</div>
+                <h2>Там, где клён шумит</h2>
+            </div>
+        </div>
+        <div class="online-section">
+            <div class="section-header">
+                <h3>🍂 В сети</h3>
+                <div class="online-count" id="onlineCount">-- участников</div>
+            </div>
+            <div class="members-list" id="membersList">Загрузка...</div>
+        </div>
+        <div class="voice-section">
+            <div class="section-header"><h3>🎙️ Голосовые каналы</h3></div>
+            <div id="voiceChannelList">Загрузка...</div>
+        </div>
+        <div class="invite-section">
+            <div class="invite-link-box">
+                <input type="text" id="inviteLinkInput" readonly value="Загрузка ссылки...">
+                <button class="copy-btn" id="copyInviteBtn">📋 Копировать</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const GUILD_ID = '1002231962649505822';
+    const API_URL = `https://discord.com/api/guilds/${GUILD_ID}/widget.json`;
+
+    async function loadWidgetData() {
+        try {
+            const response = await fetch(API_URL);
+            if (!response.ok) throw new Error(`Ошибка ${response.status}: Виджет не включён или сервер не найден`);
+            const data = await response.json();
+
+            // Обновляем онлайн
+            const onlineMembers = data.members || [];
+            document.getElementById('onlineCount').innerText = `${onlineMembers.length} участников`;
+            const membersList = document.getElementById('membersList');
+            if (onlineMembers.length) {
+                membersList.innerHTML = onlineMembers.map(m => `<div class="member-chip">${escapeHtml(m.username)}</div>`).join('');
+            } else {
+                membersList.innerHTML = '<div class="member-chip">🍂 Никого в сети, но клены шумят</div>';
+            }
+
+            // Обновляем голосовые каналы
+            const voiceChannels = data.channels?.filter(c => c.type === 2) || [];
+            const voiceContainer = document.getElementById('voiceChannelList');
+            if (voiceChannels.length) {
+                voiceContainer.innerHTML = voiceChannels.map(channel => `
+                    <div class="voice-channel">
+                        <div class="channel-name">🎧 ${escapeHtml(channel.name)}</div>
+                        <div class="participants">
+                            ${channel.members?.length ? channel.members.map(m => `<span class="voice-user">${escapeHtml(m.username)}</span>`).join('') : '<span class="voice-user">🌙 Тишина...</span>'}
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                voiceContainer.innerHTML = '<div class="voice-channel">🍁 Нет активных голосовых каналов</div>';
+            }
+
+            // Обновляем ссылку-приглашение
+            const inviteInput = document.getElementById('inviteLinkInput');
+            if (data.instant_invite) {
+                inviteInput.value = data.instant_invite;
+            } else {
+                inviteInput.value = `https://discord.gg/ваш-сервер`; // Замените на постоянную ссылку
+            }
+        } catch (error) {
+            console.error(error);
+            document.getElementById('membersList').innerHTML = '<div class="error-message">⚠️ Включите виджет в настройках сервера!<br>Настройки сервера → Виджет → Включить</div>';
+            document.getElementById('onlineCount').innerText = 'Виджет выключен';
+            document.getElementById('voiceChannelList').innerHTML = '<div class="error-message">Для отображения данных включите виджет Discord</div>';
+        }
+    }
+
+    function escapeHtml(str) {
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        });
+    }
+
+    // Копирование ссылки
+    document.getElementById('copyInviteBtn').addEventListener('click', async () => {
+        const input = document.getElementById('inviteLinkInput');
+        try {
+            await navigator.clipboard.writeText(input.value);
+            const btn = document.getElementById('copyInviteBtn');
+            btn.innerText = '✅ Готово!';
+            setTimeout(() => btn.innerText = '📋 Копировать', 2000);
+        } catch (err) { alert('Нажмите Ctrl+C, чтобы скопировать ссылку'); }
+    });
+
+    loadWidgetData();
+    // Обновляем каждые 60 секунд
+    setInterval(loadWidgetData, 60000);
+</script>
+</body>
+</html>
